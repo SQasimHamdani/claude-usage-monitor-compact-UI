@@ -35,7 +35,7 @@ jobs:
 
   macos:
     # Apple Silicon (arm64) runner: M1 and later.
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
