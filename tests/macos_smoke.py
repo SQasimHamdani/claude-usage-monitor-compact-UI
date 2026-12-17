@@ -21,6 +21,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 os.environ['CLAUDE_CONFIG_DIR'] = tempfile.mkdtemp()
+os.environ['PYWEBVIEW_LOG'] = 'debug'
 
 import webview  # type: ignore[import-untyped]  # no type stubs available
 
@@ -63,6 +64,9 @@ def dump_threads() -> None:
     for popup in opened:
         state = {name: getattr(popup, name, None) for name in ('_prepared', '_shown', '_running', '_loaded')}
         print(f'popup: {state}', flush=True)
+    for window in webview.windows:
+        events = {name: getattr(window.events, name).is_set() for name in ('initialized', 'shown', 'before_load', 'loaded')}
+        print(f'window {window.uid}: {window.real_url} {events}', flush=True)
 
 
 opened: list = []
