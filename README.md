@@ -39,7 +39,10 @@ A **Pro** badge sits next to the status text. On a **Max** account the popup als
 - **Compact, pinnable popup** - left-click the tray icon for the details: usage bars, reset countdowns, and extra-usage spending if that applies to your plan. Pin it and drag it wherever you like.
 - **Multi-account switching** - save several Claude logins and switch between them from the tray menu, with each one's usage shown right there. (Windows only, see [below](#switching-between-claude-accounts).)
 - **Smart alerts** - get a desktop notification when a quota is about to run out, or when it resets after being nearly empty.
-- **Time marker** on every bar showing how far into the current period you are, so you can tell at a glance if you're using Claude faster than the clock is resetting.
+- **Time marker** on every bar showing how far into the current period you are, so you can tell at a glance if you're using Claude faster than the clock is resetting. With your [working hours](docs/configuration.md#work-hour-pacing) set, weekly bars count only those.
+- **Refresh on demand** - a button in the popup and a tray menu entry fetch new numbers right away.
+- **Forecast chart** - an [optional](docs/configuration.md#forecast-chart) chart showing where your current pace leads by the reset.
+- **[MCP server](docs/mcp-server.md)** - lets Claude check your remaining quota itself. Off until you turn it on.
 - **Automatic token refresh** - if your login expires, the app quietly refreshes it in the background.
 - **13 languages**, auto-detected from your system.
 - **[Customizable](docs/configuration.md)** for anyone who wants to tweak colors, thresholds or polling speed - entirely optional.
@@ -72,6 +75,34 @@ This app needs your Claude login to check your usage, so you should be able to v
 - The source is small and readable - have a look for yourself.
 
 Full details are in [PRIVACY.md](PRIVACY.md).
+
+---
+
+## Antivirus Warnings
+
+A few scanners flag `UsageMonitorForClaude.exe` as a trojan, and Chrome may cancel the download with "Virus found". This is a false positive. Every new release tends to be flagged for a while after publication.
+
+**Check that you have the authentic file.** The EXE is code signed: open its *Properties* and look at the *Digital Signatures* tab, which must name **Jens Duttke**. Each release additionally lists the SHA256 of its EXE at the end of the [release notes](https://github.com/jens-duttke/usage-monitor-for-claude/releases). Compare it against your download:
+
+```powershell
+Get-FileHash UsageMonitorForClaude.exe -Algorithm SHA256
+```
+
+A matching hash means the file is exactly the one published here, including the copy WinGet installs.
+
+**Where the warning comes from.** The app is a Python program shipped as a single portable EXE built with [PyInstaller](https://pyinstaller.org/). Such a bundle unpacks itself into a temporary directory on startup and runs the interpreter from there. That is what a self-extracting packer does, and malware is built with the same tool, so heuristic engines react to the packaging rather than to the program.
+
+The detection names say as much. In `Trojan:Win32/Wacatac.B!ml` the `!ml` suffix means a machine-learning model produced the verdict instead of a signature match, and `Wacatac` is a generic bucket for "suspicious, unidentified". How widespread a file already is counts too, and a release published yesterday is nowhere - which is why the identical file is often rated clean a few weeks later.
+
+The signature does not end this. It gives Windows a publisher to name instead of "unknown", and it lets reputation build up on the certificate across releases rather than starting from zero with every new file - but a heuristic engine still reacts to the packaging, and a certificate counts for no more reputation than it has already collected.
+
+Chrome does not add a second opinion. It passes every downloaded executable to the antivirus installed on your machine and shows you that verdict, so the browser message and the scanner alert are one detection, not two.
+
+**What you can do.**
+
+- Restore the file from quarantine and add an exclusion for it.
+- Report it to your vendor as a false positive. For Microsoft Defender, use [Submit a file for malware analysis](https://www.microsoft.com/en-us/wdsi/filesubmission).
+- Or skip the packed EXE and [run from source](#building-from-source) instead - nothing is bundled there, and you can read every line before you start it.
 
 ---
 
@@ -161,6 +192,24 @@ Produces `dist/UsageMonitorForClaude.exe`.
 
 This project's platform layer still supports Linux (it runs from source against GTK/WebKit, same as the upstream project), but the newer compact-popup and account-switching features haven't been verified there yet by us. If you try it on Linux and run into issues, please [open an issue](https://github.com/SQasimHamdani/claude-usage-monitor-compact-UI/issues) - reports are very welcome.
 
+   Both must read `1.x.x.0`.
+9. Smoke test the EXE: `dist\UsageMonitorForClaude.exe` - verify tray icon, popup, and settings
+10. Write the release notes to a file: the new `CHANGELOG.md` section, followed by a `[Full changelog](<compare-url>)` link and a `[README for this version](https://github.com/jens-duttke/usage-monitor-for-claude/blob/v1.x.x/README.md)` link. Pass them with `--notes-file` - the entries contain backticks, which PowerShell treats as escape characters inside `--notes "..."`
+11. Stage the changes from steps 2 to 4, then publish. The commit has to land before the tag, and the WinGet submission needs a current fork:
+
+    ```powershell
+    gh api -X POST repos/jens-duttke/winget-pkgs/merge-upstream -f branch=master
+    git commit -m "chore: release v1.x.x"
+    git push origin main
+    git tag v1.x.x
+    git push origin v1.x.x
+    "`n**SHA256 of UsageMonitorForClaude.exe:** $((Get-FileHash dist/UsageMonitorForClaude.exe -Algorithm SHA256).Hash)" | Add-Content <notes-file>
+    gh release create v1.x.x dist/UsageMonitorForClaude.exe --title "v1.x.x" --notes-file <notes-file>
+    ```
+
+    The SHA256 is appended here rather than written into the notes file, so it is always the hash of the artifact actually being uploaded.
+12. Publishing submits the version to WinGet. Nothing reports a failure of that workflow, so check it: `gh run list --workflow winget.yml --limit 1`. A failed run needs no new release - once the cause is fixed, `gh workflow run winget.yml -f release-tag=v1.x.x` retries the submission
+
 </details>
 
 ---
@@ -175,6 +224,18 @@ Found a bug, or got an idea for a feature? [Open an issue](https://github.com/SQ
 This project is developed with [Claude Code](https://docs.anthropic.com/en/docs/claude-code). The [`.claude/CLAUDE.md`](.claude/CLAUDE.md) file holds the project's conventions and architecture - Claude Code applies them automatically, and a human contributor should read it first too.
 
 </details>
+
+---
+
+## Related Projects
+
+[hybrid2102](https://github.com/hybrid2102) used this project as the basis for two tray monitors for other AI coding tools:
+
+- **[Usage Monitor for Codex](https://github.com/hybrid2102/usage-monitor-for-codex)** - usage limits for ChatGPT Codex
+- **[Usage Monitor for Copilot](https://github.com/hybrid2102/usage-monitor-for-copilot)** - usage limits for the GitHub Copilot CLI
+
+> [!IMPORTANT]
+> These are independent projects, maintained by their own author. This project neither reviews nor controls their code and takes no responsibility for their content. Nothing this README states about security, privacy, or data handling applies to them. Review them yourself and use them at your own risk.
 
 ---
 

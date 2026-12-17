@@ -12,26 +12,25 @@ TLS certificates are verified against the Windows certificate store.
 from __future__ import annotations
 
 import json
-import os
 import re
-from pathlib import Path
 from typing import Any
 
 import requests
 import truststore
 
 from .i18n import T
+from .instance_id import effective_config_dir
 
 __all__ = [
     'API_URL_USAGE', 'API_URL_PROFILE', 'API_URL_PREPAID_CREDITS', 'CLAUDE_CONFIG_DIR', 'CLAUDE_CREDENTIALS',
-    'read_access_token', 'read_subscription_type', 'api_headers', 'fetch_usage', 'fetch_profile', 'fetch_prepaid_credits',
+    'PrepaidCreditsUnavailable', 'read_access_token', 'read_subscription_type', 'api_headers', 'fetch_usage', 'fetch_profile', 'fetch_prepaid_credits',
 ]
 
 # API endpoints & credentials
 API_URL_USAGE = 'https://api.anthropic.com/api/oauth/usage'
 API_URL_PROFILE = 'https://api.anthropic.com/api/oauth/profile'
 API_URL_PREPAID_CREDITS = 'https://api.anthropic.com/api/oauth/organizations/{org_uuid}/prepaid/credits'
-CLAUDE_CONFIG_DIR = Path(os.environ.get('CLAUDE_CONFIG_DIR', '')) if os.environ.get('CLAUDE_CONFIG_DIR') else Path.home() / '.claude'
+CLAUDE_CONFIG_DIR = effective_config_dir()
 CLAUDE_CREDENTIALS = CLAUDE_CONFIG_DIR / '.credentials.json'
 _FALLBACK_USER_AGENT = 'claude-code/2.1.204'
 _ORG_UUID_PATTERN = re.compile(r'\A[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\Z')
@@ -154,13 +153,19 @@ def fetch_profile(token: str | None = None) -> dict[str, Any] | None:
         return None
 
 
+class PrepaidCreditsUnavailable(Exception):
+    """The balance could not be read this time - no connection, a timeout, HTTP 429 or a server error."""
+
+
 def fetch_prepaid_credits(org_uuid: Any) -> dict[str, Any] | None:
     """Fetch the prepaid usage-credit balance of an organization.
 
-    Supplementary data: every failure - a malformed organization uuid, a
-    missing token, an HTTP error, an unexpected payload - returns None, so
-    a balance that cannot be read simply stays hidden and never turns into
-    an error message or a notification.
+    Supplementary data: a malformed organization uuid, a missing token, any
+    other HTTP error or an unexpected payload returns None, so a balance
+    that cannot be read simply stays hidden and never turns into an error
+    message or a notification.  A failure that says nothing about the
+    balance raises ``PrepaidCreditsUnavailable`` instead, so the caller can
+    keep showing the balance it read before.
 
     Parameters
     ----------
@@ -173,6 +178,11 @@ def fetch_prepaid_credits(org_uuid: Any) -> dict[str, Any] | None:
     dict or None
         ``{'amount_minor': float, 'currency': str | None, 'decimal_places': int}``,
         or None when no balance is available.
+
+    Raises
+    ------
+    PrepaidCreditsUnavailable
+        On a connection error, a timeout, HTTP 429 or a 5xx response.
     """
     if not isinstance(org_uuid, str) or not _ORG_UUID_PATTERN.match(org_uuid):
         return None
@@ -185,6 +195,13 @@ def fetch_prepaid_credits(org_uuid: Any) -> dict[str, Any] | None:
         resp = requests.get(API_URL_PREPAID_CREDITS.format(org_uuid=org_uuid), headers=headers, timeout=5)
         resp.raise_for_status()
         return _normalize_prepaid_credits(resp.json())
+    except (requests.ConnectionError, requests.Timeout) as error:
+        raise PrepaidCreditsUnavailable() from error
+    except requests.HTTPError as error:
+        code = error.response.status_code if error.response is not None else 0
+        if code == 429 or 500 <= code < 600:
+            raise PrepaidCreditsUnavailable() from error
+        return None
     except Exception:
         return None
 
@@ -251,7 +268,9 @@ def _merge_scoped_limits(data: dict[str, Any]) -> dict[str, Any]:
     weekly limit scoped to Fable becomes ``seven_day_fable``).  Inactive
     scoped limits (no reset window) are still surfaced at 0% so the model's
     limit is visible before it is first used; an existing top-level field is
-    never overwritten (it carries higher-precision data).
+    never overwritten (it carries higher-precision data).  Each synthetic
+    field is marked ``from_account_limits``, so it stays visible even when
+    its inherited prefix is not a name the field-name parser can read.
 
     Parameters
     ----------
@@ -299,7 +318,7 @@ def _merge_scoped_limits(data: dict[str, Any]) -> dict[str, Any]:
         field = f'{prefix}_{_model_slug(display_name)}'
         if merged.get(field) is not None:
             continue
-        merged[field] = {'utilization': float(limit.get('percent') or 0), 'resets_at': limit.get('resets_at')}
+        merged[field] = {'utilization': float(limit.get('percent') or 0), 'resets_at': limit.get('resets_at'), 'from_account_limits': True}
 
     return merged
 

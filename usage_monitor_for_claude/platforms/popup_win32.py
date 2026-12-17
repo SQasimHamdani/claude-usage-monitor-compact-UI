@@ -15,13 +15,24 @@ from __future__ import annotations
 import ctypes
 import ctypes.wintypes
 import threading
+from pathlib import Path
+from time import monotonic_ns
 from typing import Any, Callable
 
-__all__ = ['WINDOW_KWARGS', 'PopupHost', 'popup_url']
+__all__ = ['FRESH_HOST_ON_OPEN', 'OPEN_TIMEOUT', 'PREWARM_WINDOW', 'REUSE_WINDOW', 'WINDOW_KWARGS', 'PopupHost', 'popup_url', 'reload_popup']
 
 # Extra ``webview.create_window`` options for this platform.  A non-resizable
 # window is what keeps the frameless popup from being dragged by its edges.
 WINDOW_KWARGS = {'resizable': False, 'shadow': False}
+
+# Keep a controller alive from startup. Creating new ones can fail with
+# RPC_E_DISCONNECTED after a WebView2 runtime update.
+REUSE_WINDOW = True
+PREWARM_WINDOW = True
+# Each opening owns its dismiss hooks and their message pump.
+FRESH_HOST_ON_OPEN = True
+# Seconds an opening may take to become visible before its window is discarded.
+OPEN_TIMEOUT = 15.0
 
 _BASELINE_DPI = 96
 _GWL_EXSTYLE = -20
@@ -40,13 +51,33 @@ _MARGIN = 12
 # inside the content area.
 _FOREGROUND_SETTLE = 0.2
 
+# LRESULT is LONG_PTR: 64-bit on Win64.  A narrower return type leaves the
+# upper half of RAX undefined, and Windows reads any nonzero value from a
+# low-level hook as "consume this input".
+_LRESULT = ctypes.wintypes.LPARAM
+_HOOKPROC = ctypes.WINFUNCTYPE(_LRESULT, ctypes.c_int, ctypes.wintypes.WPARAM, ctypes.wintypes.LPARAM)
 
-def popup_url(path: Any) -> str:
-    """Return the URL to load the popup document from.
+# Hook handles are pointer-sized; the default c_int return would truncate them on 64-bit.
+ctypes.windll.user32.SetWindowsHookExW.argtypes = [ctypes.c_int, _HOOKPROC, ctypes.wintypes.HINSTANCE, ctypes.wintypes.DWORD]
+ctypes.windll.user32.SetWindowsHookExW.restype = ctypes.wintypes.HHOOK
+ctypes.windll.user32.UnhookWindowsHookEx.argtypes = [ctypes.wintypes.HHOOK]
+ctypes.windll.user32.UnhookWindowsHookEx.restype = ctypes.wintypes.BOOL
+ctypes.windll.user32.CallNextHookEx.argtypes = [ctypes.wintypes.HHOOK, ctypes.c_int, ctypes.wintypes.WPARAM, ctypes.wintypes.LPARAM]
+ctypes.windll.user32.CallNextHookEx.restype = _LRESULT
+ctypes.windll.user32.SetWinEventHook.restype = ctypes.wintypes.HANDLE
+ctypes.windll.user32.UnhookWinEvent.argtypes = [ctypes.wintypes.HANDLE]
+ctypes.windll.user32.UnhookWinEvent.restype = ctypes.wintypes.BOOL
 
-    WebView2 accepts a plain filesystem path.
-    """
+
+def popup_url(path: Path) -> str:
+    """Return the bundled popup path for pywebview's local server."""
     return str(path)
+
+
+def reload_popup(window: Any, path: Path) -> None:
+    """Navigate the existing controller to a new copy of the bundled document."""
+    # Reassigning the same URL through pywebview 6.2.1 can skip its loaded event.
+    window.load_url(f'{popup_url(path)}?open={monotonic_ns()}')
 
 
 class _MONITORINFO(ctypes.Structure):
@@ -67,6 +98,7 @@ class PopupHost:
         self._height = 0
         self._hwnd = 0
         self._pump_tid = 0
+        self._dpi_handler: Any = None
         self._drag_offset = (0, 0)
         self._drag_start_dpi = 0
         self._dragging = False
@@ -124,6 +156,7 @@ class PopupHost:
 
         try:
             self._window.native.DpiChanged += _on_dpi_changed
+            self._dpi_handler = _on_dpi_changed
         except Exception:
             pass
 
@@ -147,6 +180,17 @@ class PopupHost:
             ctypes.windll.user32.SetWindowRgn(self._hwnd, rgn, True)
         except Exception:
             pass
+
+    def hide(self) -> None:
+        """Hide the popup while keeping its WebView2 controller alive."""
+        if self._dpi_handler is not None:
+            try:
+                self._window.native.DpiChanged -= self._dpi_handler
+            except Exception:
+                pass
+            self._dpi_handler = None
+
+        self._window.hide()
 
     def apply_geometry(self, height: int, *, keep_position: bool, width: int | None = None) -> None:
         """Resize to *height* and, unless *keep_position*, move to the tray anchor.
@@ -197,15 +241,13 @@ class PopupHost:
                 ctypes.windll.user32.PostThreadMessageW(this_thread, _WM_QUIT, 0, 0)
 
         call_next = ctypes.windll.user32.CallNextHookEx
-        call_next.argtypes = [ctypes.wintypes.HANDLE, ctypes.c_int, ctypes.wintypes.WPARAM, ctypes.wintypes.LPARAM]
-        call_next.restype = ctypes.c_long
 
         class MSLLHOOKSTRUCT(ctypes.Structure):
             _fields_ = [('pt', ctypes.wintypes.POINT), ('mouseData', ctypes.wintypes.DWORD),
                         ('flags', ctypes.wintypes.DWORD), ('time', ctypes.wintypes.DWORD),
                         ('dwExtraInfo', ctypes.POINTER(ctypes.c_ulong))]
 
-        @ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_int, ctypes.wintypes.WPARAM, ctypes.wintypes.LPARAM)
+        @_HOOKPROC
         def mouse_proc(code, wparam, lparam):
             if code >= 0 and wparam == 0x0201 and self._hwnd:  # WM_LBUTTONDOWN
                 rect = ctypes.wintypes.RECT()
@@ -220,7 +262,7 @@ class PopupHost:
                         ('flags', ctypes.wintypes.DWORD), ('time', ctypes.wintypes.DWORD),
                         ('dwExtraInfo', ctypes.POINTER(ctypes.c_ulong))]
 
-        @ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_int, ctypes.wintypes.WPARAM, ctypes.wintypes.LPARAM)
+        @_HOOKPROC
         def kb_proc(code, wparam, lparam):
             if code >= 0 and wparam == 0x0100:  # WM_KEYDOWN
                 info = ctypes.cast(lparam, ctypes.POINTER(KBDLLHOOKSTRUCT)).contents

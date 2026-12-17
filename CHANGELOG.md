@@ -7,6 +7,86 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- During a rate limit (HTTP 429) the tray icon keeps showing your last numbers instead of "!", and its tooltip says what time they are from ([#125](https://github.com/jens-duttke/usage-monitor-for-claude/issues/125))
+
+### Fixed
+
+- A detail popup pinned open no longer keeps the app polling every few minutes while nobody is at the computer. After `idle_pause`, or as soon as the screen is locked or a screensaver starts, it slows down like the tray does. This often ran into hour-long rate limits on its own ([#125](https://github.com/jens-duttke/usage-monitor-for-claude/issues/125))
+- With the detail popup open, the prepaid credit balance is read at most every 15 minutes instead of with every update, which halves the requests of accounts with extra usage. A failed read keeps the last balance on screen instead of hiding it ([#125](https://github.com/jens-duttke/usage-monitor-for-claude/issues/125))
+- After a rate limit, the app waits as long as the server asks, up to one hour, instead of retrying every 15 minutes with requests that could only fail ([#125](https://github.com/jens-duttke/usage-monitor-for-claude/issues/125))
+
+[Show all code changes](https://github.com/jens-duttke/usage-monitor-for-claude/compare/v1.27.1...HEAD)
+
+## [1.27.1] - 2026-12-09
+
+### Fixed
+
+- A used-up weekly limit for a single model, such as Fable or Sonnet, no longer turns the tray icon into "✕" or "$" as if your whole plan were blocked, and no longer holds back the "quota reset" notification of your other quotas - the icon keeps showing your usage, with a full red bar for the used-up limit (thanks to [@VictorZakharov](https://github.com/VictorZakharov) for the contribution)
+- On Windows, the detail popup no longer stops opening after the app has been running for a long time - a tray click that did nothing until a restart opens it again (thanks to [@ihor-sokoliuk](https://github.com/ihor-sokoliuk) for the contribution)
+- The [MCP server](docs/mcp-server.md) process that Claude starts no longer shows an "OSError: [Errno 22] Invalid argument" error dialog when Claude Code or Claude Desktop closes it while an answer is still being sent - it now ends quietly (thanks to [@TheConfax](https://github.com/TheConfax) for the contribution)
+
+[Show all code changes](https://github.com/jens-duttke/usage-monitor-for-claude/compare/v1.27.0...v1.27.1)
+
+## [1.27.0] - 2026-11-04
+
+### Added
+
+- [Refresh now](https://github.com/jens-duttke/usage-monitor-for-claude/discussions/30) - a button next to the update time in the detail popup and an entry in the tray menu fetch new numbers on demand instead of waiting for the next poll. While a refresh has to wait - right after the last update, or shortly before a quota resets - the button's tooltip shows how long (thanks to [@regisbsb](https://github.com/regisbsb) for the contribution)
+
+### Fixed
+
+- The detail popup shows your plan under the name claude.ai uses - e.g. "Ultra" instead of "Claude Max" since the Max 20x plan was renamed - and hovering the plan shows the plan identifiers Anthropic reports for your account
+
+[Show all code changes](https://github.com/jens-duttke/usage-monitor-for-claude/compare/v1.26.0...v1.27.0)
+
+## [1.26.0] - 2026-11-03
+
+### Added
+
+- [Forecast chart](https://github.com/jens-duttke/usage-monitor-for-claude/discussions/17) - set [`forecast_chart`](docs/configuration.md#forecast-chart) to `true` to see the quota on your tray icon as a chart in the detail popup instead of a bar: your usage so far and where your average pace leads by the reset, with a short note such as "At this pace: empty ~Mon". With [working hours](docs/configuration.md#work-hour-pacing) set, the projection pauses outside them (thanks to [@VictorZakharov](https://github.com/VictorZakharov) for the contribution)
+- [MCP server](docs/mcp-server.md) - turn on [`mcp_server`](docs/configuration.md#mcp-server) and register the app with Claude Code or Claude Desktop, and Claude can check your remaining quota, the reset times and whether you are ahead of the time marker before it starts expensive work - answered from the app's own data, without extra requests to Anthropic (thanks to [@TheConfax](https://github.com/TheConfax) for the contribution)
+
+[Show all code changes](https://github.com/jens-duttke/usage-monitor-for-claude/compare/v1.25.0...v1.26.0)
+
+## [1.25.0] - 2026-11-01
+
+### Added
+
+- [Work-hour pacing](https://github.com/jens-duttke/usage-monitor-for-claude/discussions/39) - set your working hours per weekday in [`active_schedule`](docs/configuration.md#work-hour-pacing), and the time marker, red warning color, time-aware alerts and tray icon marker of the weekly bars count only those hours, with dividers at the start of each working day - so nights and weekends no longer make a bar look as if you were ahead of pace (thanks to [@regisbsb](https://github.com/regisbsb) for the contribution)
+- The detail popup can now hide a single usage bar while still showing every other quota - add the field name with a leading `-` to [`popup_fields`](docs/configuration.md#popup-fields), e.g. `["*", "-iguana_necktie"]` (thanks to [@TheConfax](https://github.com/TheConfax) for reporting [#101](https://github.com/jens-duttke/usage-monitor-for-claude/issues/101) and to [@regisbsb](https://github.com/regisbsb) for the contribution)
+
+### Changed
+
+- The tray tooltip lists the same quotas as the tray icon - a quota from [`tooltip_fields`](docs/configuration.md#tooltip-fields) that does not apply to the account gives up its line to the next quota of the detail popup, and each line now reads like `Sonnet 7d: 12%` without the reset time, which stays in the detail popup
+
+### Fixed
+
+- On plans without a five-hour session limit, the tray icon now shows the weekly usage percentage instead of an idle "C" with an empty top bar - a quota from [`icon_fields`](docs/configuration.md#tray-icon-bars) that does not apply to the account gives up its place to the next quota of the detail popup (thanks to [@VictorZakharov](https://github.com/VictorZakharov) for the contribution)
+- On Windows, a tooltip longer than 127 characters - possible with the `--config-dir` account prefix or a long [`tooltip_fields`](docs/configuration.md#tooltip-fields) list - no longer stops all updates with an error message; lines that do not fit are left out
+
+[Show all code changes](https://github.com/jens-duttke/usage-monitor-for-claude/compare/v1.24.0...v1.25.0)
+
+## [1.24.0] - 2026-10-19
+
+### Changed
+
+- On Linux with KDE Plasma, a left-click on the tray icon now opens the detail popup directly, as on Windows - previously it opened the tray menu, and the popup needed a second click on its first entry. The menu stays on the right-click (thanks to [@gurkengraeber](https://github.com/gurkengraeber) for the contribution)
+- With extra usage enabled, the prepaid credit balance is now only requested while the detail popup is open - right when it opens, then at most every two minutes. Background polling sends half as many requests as before, which makes Anthropic's rate limit less likely to block the usage display
+
+### Fixed
+
+- Windows notifications now show the neutral app logo in their header - previously, on some Windows versions, they showed the live tray icon with a usage percentage that contradicted the message. Notifications now also stay in the Windows notification center for five minutes (thanks to [@zvirja](https://github.com/zvirja) for reporting [#98](https://github.com/jens-duttke/usage-monitor-for-claude/issues/98) and investigating it in [#100](https://github.com/jens-duttke/usage-monitor-for-claude/pull/100))
+- On Linux with a panel at the bottom of the screen, such as the KDE Plasma default, the detail popup now opens directly above the panel - previously it always opened in the top-right corner, at the opposite end of the screen from the tray icon (thanks to [@gurkengraeber](https://github.com/gurkengraeber) for the contribution)
+- On Linux the app no longer grows by about 200 MB each time you open the detail popup - previously every opening left WebKit processes behind until the app quit, adding up to more than 1 GB over a few days (thanks to [@gurkengraeber](https://github.com/gurkengraeber) for the contribution)
+- On Linux with a fractional display scale such as 250%, or with enlarged text, the detail popup now shows its full content - previously its bottom, including the version number, was cut off and the content was squeezed narrower than intended (thanks to [@gurkengraeber](https://github.com/gurkengraeber) for the contribution)
+- On Windows, keystrokes in other apps no longer go missing while the detail popup is open - previously typed characters could get lost, Print Screen did nothing and Win+Shift+S never opened the Snipping Tool, most noticeably with the popup pinned (thanks to [@nerfarrow](https://github.com/nerfarrow) for reporting [#104](https://github.com/jens-duttke/usage-monitor-for-claude/issues/104) and fixing it in [#105](https://github.com/jens-duttke/usage-monitor-for-claude/pull/105))
+
+[Show all code changes](https://github.com/jens-duttke/usage-monitor-for-claude/compare/v1.23.0...v1.24.0)
+
+## [1.23.0] - 2026-09-22
+
 ### Added
 
 - The Extra Usage section in the detail popup now also shows the prepaid usage credits you have left to pay for it, so you can tell whether work can continue instead of only seeing what has been spent (thanks to [@TheConfax](https://github.com/TheConfax) for the contribution)
@@ -21,13 +101,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The tray menu's project link now points to this fork's repository
 - Polling no longer stops while the computer is idle or locked - it continues on a 15-minute cadence, configurable via the new [`idle_interval`](docs/configuration.md#polling-intervals) setting. Quota resets, threshold alerts and event commands now fire on time on an unattended computer, and switching your Claude account is picked up right away instead of at your next keystroke
 - The expired-session and missing-token messages now name the Claude Code CLI and the command that fixes it (`claude auth login`) - previously they asked you to open Claude Code, which helps nobody whose Claude Code is already open and whose CLI login is the part that expired (thanks to [@mjtlsnelling-art](https://github.com/mjtlsnelling-art) for reporting [#89](https://github.com/jens-duttke/usage-monitor-for-claude/issues/89))
+- Event commands no longer report a quota as being at 0% when the API does not report its usage at all - the `USAGE_MONITOR_UTILIZATION_*` and `USAGE_MONITOR_RESETS_AT_*` pair is left out for that quota instead of carrying a zero
+- `UsageMonitorForClaude.exe` is now code signed, so Windows names the publisher instead of reporting an unknown one, and the *Digital Signatures* tab gives you a second way to check a download besides the published SHA256. Antivirus warnings can still happen - they react to how the EXE is packaged, not to the signature
 
 ### Fixed
 
 - The detail popup no longer greys out and stops updating when you leave the mouse alone - while it is open and visible, usage keeps refreshing at the normal interval
 - Verbose output now follows a redirect, so `UsageMonitorForClaude.exe --verbose > log.txt` writes a usable file - previously the diagnostics always went to the console window and the file stayed empty, leaving no way to attach a log to a bug report (thanks to [@mjtlsnelling-art](https://github.com/mjtlsnelling-art) for reporting [#89](https://github.com/jens-duttke/usage-monitor-for-claude/issues/89))
+- The detail popup no longer shows a bar for quota types the API lists before they apply to your account - previously one appeared under an internal code name, stuck at 0%, with no countdown and no time marker. Event commands no longer receive variables for such a quota either, and the bar shows up on its own once the quota becomes active (thanks to [@TheConfax](https://github.com/TheConfax) for the contribution)
+- The `--verbose` diagnostics now redact your username from paths under a home directory that is reached through a symlink or a junction - previously those paths were printed in full, in the output you attach to a bug report (thanks to [@hybrid2102](https://github.com/hybrid2102) for the contribution)
 
-[Show all code changes](https://github.com/jens-duttke/usage-monitor-for-claude/compare/v1.22.0...HEAD)
+[Show all code changes](https://github.com/jens-duttke/usage-monitor-for-claude/compare/v1.22.0...v1.23.0)
 
 ## [1.22.0] - 2026-09-03
 

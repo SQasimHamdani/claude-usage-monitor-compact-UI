@@ -2,15 +2,17 @@
 Windows Popup Host Tests
 =========================
 
-Unit tests for the Win32 popup host: tray anchoring, DPI-aware geometry and
-the pinned-popup drag.  The module reaches into ``ctypes.windll`` at call
-time, so the whole file is skipped off Windows.
+Unit tests for the Win32 popup host: tray anchoring, DPI-aware geometry, the
+pinned-popup drag and the signatures of the dismiss-watch hooks.  The module
+reaches into ``ctypes.windll`` at import time, so the whole file is skipped off
+Windows.
 """
 from __future__ import annotations
 
 import ctypes
 import sys
 import unittest
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 if sys.platform != 'win32':
@@ -19,7 +21,7 @@ if sys.platform != 'win32':
 import ctypes.wintypes  # noqa: E402
 
 from usage_monitor_for_claude.platforms.popup_win32 import (  # noqa: E402
-    _BASELINE_DPI, _MONITORINFO, _SWP_NOACTIVATE, _SWP_NOSIZE, _SWP_NOZORDER, PopupHost,
+    _BASELINE_DPI, _HOOKPROC, _MONITORINFO, _SWP_NOACTIVATE, _SWP_NOSIZE, _SWP_NOZORDER, PopupHost, popup_url, reload_popup,
 )
 
 WIDTH = 340
@@ -273,16 +275,51 @@ class TestDrag(unittest.TestCase):
         window.resize.assert_not_called()
 
 
+class TestHookSignatures(unittest.TestCase):
+    """Tests for the Win32 signatures behind the dismiss watch.
+
+    A low-level hook procedure returns ``LRESULT``, which is pointer-sized.
+    Declared narrower, the upper half of the return register is left
+    undefined on 64-bit Windows, and any nonzero value makes Windows drop the
+    keystroke or click as consumed.
+    """
+
+    def test_hook_proc_returns_pointer_sized_lresult(self):
+        """Regression: a ``c_long`` return type swallowed keystrokes system-wide while the popup was open."""
+        self.assertEqual(ctypes.sizeof(_HOOKPROC._restype_), ctypes.sizeof(ctypes.c_void_p))
+
+    def test_hook_proc_takes_code_wparam_lparam(self):
+        """The hook procedure signature matches ``HOOKPROC``."""
+        self.assertEqual(_HOOKPROC._argtypes_, (ctypes.c_int, ctypes.wintypes.WPARAM, ctypes.wintypes.LPARAM))
+
+    def test_call_next_hook_returns_pointer_sized_lresult(self):
+        """The next hook's result passes through untruncated."""
+        self.assertEqual(ctypes.sizeof(ctypes.windll.user32.CallNextHookEx.restype), ctypes.sizeof(ctypes.c_void_p))
+
+    def test_hook_handles_are_pointer_sized(self):
+        """Hook handles are not truncated to ``c_int`` on 64-bit."""
+        for name in ('SetWindowsHookExW', 'SetWinEventHook'):
+            with self.subTest(name=name):
+                self.assertEqual(ctypes.sizeof(getattr(ctypes.windll.user32, name).restype), ctypes.sizeof(ctypes.c_void_p))
+
+
 class TestWindowOptions(unittest.TestCase):
     """Tests for the platform's window creation options."""
 
     def test_popup_url_is_a_plain_path(self):
-        """WebView2 accepts a filesystem path."""
-        from pathlib import Path
+        self.assertEqual(popup_url(Path(r'C:\app dir\popup.html')), r'C:\app dir\popup.html')
 
-        from usage_monitor_for_claude.platforms.popup_win32 import popup_url
+    def test_reloads_only_the_bundled_document(self):
+        window = MagicMock()
+        with patch('usage_monitor_for_claude.platforms.popup_win32.monotonic_ns', side_effect=(1, 2)):
+            reload_popup(window, Path(r'C:\app dir\popup.html'))
+            reload_popup(window, Path(r'C:\app dir\popup.html'))
 
-        self.assertEqual(popup_url(Path(r'C:\app\popup.html')), r'C:\app\popup.html')
+        window.get_current_url.assert_not_called()
+        self.assertEqual(
+            [call.args[0] for call in window.load_url.call_args_list],
+            [r'C:\app dir\popup.html?open=1', r'C:\app dir\popup.html?open=2'],
+        )
 
 
 if __name__ == '__main__':

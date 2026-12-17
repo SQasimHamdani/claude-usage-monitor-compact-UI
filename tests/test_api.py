@@ -7,6 +7,7 @@ fetch_prepaid_credits().
 """
 from __future__ import annotations
 
+import importlib
 import json
 import unittest
 from tempfile import TemporaryDirectory
@@ -17,7 +18,9 @@ from usage_monitor_for_claude.api import (
     API_URL_USAGE, _extract_server_message, _merge_scoped_limits, _model_slug, _normalize_prepaid_credits, _parse_retry_after,
     fetch_prepaid_credits, fetch_usage, read_access_token,
 )
+from usage_monitor_for_claude.formatting import expand_popup_fields
 from usage_monitor_for_claude.i18n import LOCALE_DIR
+from usage_monitor_for_claude.instance_id import effective_config_dir
 
 EN = json.loads((LOCALE_DIR / 'en.json').read_text(encoding='utf-8'))
 
@@ -39,8 +42,9 @@ class TestClaudeConfigDir(unittest.TestCase):
                 import usage_monitor_for_claude.api as api_mod
                 importlib.reload(api_mod)
                 try:
-                    self.assertEqual(api_mod.CLAUDE_CONFIG_DIR, Path.home() / '.claude')
-                    self.assertEqual(api_mod.CLAUDE_CREDENTIALS, Path.home() / '.claude' / '.credentials.json')
+                    expected = (Path.home() / '.claude').resolve()
+                    self.assertEqual(api_mod.CLAUDE_CONFIG_DIR, expected)
+                    self.assertEqual(api_mod.CLAUDE_CREDENTIALS, expected / '.credentials.json')
                 finally:
                     importlib.reload(api_mod)
 
@@ -52,8 +56,24 @@ class TestClaudeConfigDir(unittest.TestCase):
                 import usage_monitor_for_claude.api as api_mod
                 importlib.reload(api_mod)
                 try:
-                    self.assertEqual(api_mod.CLAUDE_CONFIG_DIR, Path(tmp))
-                    self.assertEqual(api_mod.CLAUDE_CREDENTIALS, Path(tmp) / '.credentials.json')
+                    self.assertEqual(api_mod.CLAUDE_CONFIG_DIR, Path(tmp).resolve())
+                    self.assertEqual(api_mod.CLAUDE_CREDENTIALS, Path(tmp).resolve() / '.credentials.json')
+                finally:
+                    importlib.reload(api_mod)
+
+    def test_matches_instance_id_helper(self):
+        """The credentials directory is the one instance_id derives for this instance."""
+        with TemporaryDirectory() as tmp:
+            # A spelling that only compares equal once resolved, so an inlined
+            # derivation that skips the resolution fails this assertion.
+            (Path(tmp) / 'sub').mkdir()
+            with patch.dict('os.environ', {'CLAUDE_CONFIG_DIR': str(Path(tmp) / 'sub' / '..')}):
+                import importlib
+                import usage_monitor_for_claude.api as api_mod
+                importlib.reload(api_mod)
+                try:
+                    self.assertEqual(api_mod.CLAUDE_CONFIG_DIR, effective_config_dir())
+                    self.assertEqual(api_mod.CLAUDE_CONFIG_DIR, Path(tmp).resolve())
                 finally:
                     importlib.reload(api_mod)
 
@@ -64,7 +84,7 @@ class TestClaudeConfigDir(unittest.TestCase):
             import usage_monitor_for_claude.api as api_mod
             importlib.reload(api_mod)
             try:
-                self.assertEqual(api_mod.CLAUDE_CONFIG_DIR, Path.home() / '.claude')
+                self.assertEqual(api_mod.CLAUDE_CONFIG_DIR, (Path.home() / '.claude').resolve())
             finally:
                 importlib.reload(api_mod)
 
@@ -432,6 +452,16 @@ def _http_error_response(status_code):
     return resp
 
 
+def _prepaid_unavailable() -> type[Exception]:
+    """Return PrepaidCreditsUnavailable from the live module.
+
+    The TestClaudeConfigDir tests reload the api module, which defines the class
+    anew; the function raises the class of the module as it is now, so a
+    reference imported at the top of this file would no longer match.
+    """
+    return importlib.import_module('usage_monitor_for_claude.api').PrepaidCreditsUnavailable
+
+
 class TestFetchPrepaidCredits(unittest.TestCase):
     """Tests for fetch_prepaid_credits()."""
 
@@ -511,9 +541,9 @@ class TestFetchPrepaidCredits(unittest.TestCase):
 
     @patch('usage_monitor_for_claude.api.requests.get')
     @patch('usage_monitor_for_claude.api.api_headers', return_value={'Authorization': 'Bearer test'})
-    def test_http_errors_return_none(self, _mock_headers, mock_get):
-        """HTTP 401, 429 and 500 all return None without raising."""
-        for code in (401, 429, 500):
+    def test_http_errors_with_an_answer_return_none(self, _mock_headers, mock_get):
+        """HTTP 401, 403 and 404 return None without raising - there is no balance to show."""
+        for code in (401, 403, 404):
             with self.subTest(code=code):
                 mock_get.return_value = _http_error_response(code)
 
@@ -521,12 +551,26 @@ class TestFetchPrepaidCredits(unittest.TestCase):
 
     @patch('usage_monitor_for_claude.api.requests.get')
     @patch('usage_monitor_for_claude.api.api_headers', return_value={'Authorization': 'Bearer test'})
-    def test_connection_error_returns_none(self, _mock_headers, mock_get):
-        """A connection error returns None without raising."""
-        import requests
-        mock_get.side_effect = requests.ConnectionError()
+    def test_rate_limit_and_server_errors_raise_unavailable(self, _mock_headers, mock_get):
+        """HTTP 429 and 5xx say nothing about the balance, so the caller can keep the last one."""
+        for code in (429, 500, 503, 599):
+            with self.subTest(code=code):
+                mock_get.return_value = _http_error_response(code)
 
-        self.assertIsNone(fetch_prepaid_credits(_ORG_UUID))
+                with self.assertRaises(_prepaid_unavailable()):
+                    fetch_prepaid_credits(_ORG_UUID)
+
+    @patch('usage_monitor_for_claude.api.requests.get')
+    @patch('usage_monitor_for_claude.api.api_headers', return_value={'Authorization': 'Bearer test'})
+    def test_connection_error_and_timeout_raise_unavailable(self, _mock_headers, mock_get):
+        """No connection and a timeout raise PrepaidCreditsUnavailable."""
+        import requests
+        for error in (requests.ConnectionError(), requests.ConnectTimeout(), requests.ReadTimeout()):
+            with self.subTest(error=type(error).__name__):
+                mock_get.side_effect = error
+
+                with self.assertRaises(_prepaid_unavailable()):
+                    fetch_prepaid_credits(_ORG_UUID)
 
     @patch('usage_monitor_for_claude.api.requests.get')
     @patch('usage_monitor_for_claude.api.api_headers', return_value={'Authorization': 'Bearer test'})
@@ -739,7 +783,7 @@ class TestMergeScopedLimits(unittest.TestCase):
     def test_active_scoped_limit_becomes_field(self):
         """An active model-scoped weekly limit becomes a synthetic quota field."""
         result = _merge_scoped_limits(_response_with_scoped('Fable', 30, _SEVEN_DAY_RESET))
-        self.assertEqual(result['seven_day_fable'], {'utilization': 30.0, 'resets_at': _SEVEN_DAY_RESET})
+        self.assertEqual(result['seven_day_fable'], {'utilization': 30.0, 'resets_at': _SEVEN_DAY_RESET, 'from_account_limits': True})
 
     def test_percent_is_float(self):
         """The integer 'percent' is exposed as a float 'utilization'."""
@@ -749,7 +793,7 @@ class TestMergeScopedLimits(unittest.TestCase):
     def test_inactive_scoped_limit_still_exposed(self):
         """A scoped limit without a reset window is exposed at 0% with resets_at None."""
         result = _merge_scoped_limits(_response_with_scoped('Fable', 0, None))
-        self.assertEqual(result['seven_day_fable'], {'utilization': 0.0, 'resets_at': None})
+        self.assertEqual(result['seven_day_fable'], {'utilization': 0.0, 'resets_at': None, 'from_account_limits': True})
 
     def test_existing_top_level_field_not_overwritten(self):
         """A top-level field wins over a scoped limit for the same model."""
@@ -781,6 +825,25 @@ class TestMergeScopedLimits(unittest.TestCase):
         result = _merge_scoped_limits(_response_with_scoped('Fable', 30, _SEVEN_DAY_RESET))
         self.assertEqual(result['five_hour']['utilization'], 4.0)
         self.assertEqual(result['seven_day']['utilization'], 1.0)
+
+    def test_synthetic_field_marked(self):
+        """A synthetic field carries from_account_limits; the top-level fields it derives from do not."""
+        result = _merge_scoped_limits(_response_with_scoped('Fable', 0, None))
+        self.assertIs(result['seven_day_fable']['from_account_limits'], True)
+        self.assertNotIn('from_account_limits', result['seven_day'])
+
+    def test_inactive_scoped_limit_under_unparsable_prefix_shown(self):
+        """An unused model-scoped limit stays visible when its inherited prefix is not a number word."""
+        monthly_reset = '2026-10-01T00:00:00+00:00'
+        data = {
+            'monthly': {'utilization': 30.0, 'resets_at': monthly_reset},
+            'limits': [
+                {'kind': 'monthly_all', 'group': 'monthly', 'percent': 30, 'resets_at': monthly_reset, 'scope': None},
+                {'kind': 'monthly_model', 'group': 'monthly', 'percent': 0, 'resets_at': None,
+                 'scope': {'model': {'display_name': 'Sonnet'}}},
+            ],
+        }
+        self.assertEqual(expand_popup_fields(['*'], _merge_scoped_limits(data)), ['monthly', 'monthly_sonnet'])
 
 
 # ---------------------------------------------------------------------------
