@@ -44,7 +44,7 @@ _CLI_DIRECTORIES = (str(Path.home() / '.local' / 'bin'), '/opt/homebrew/bin', '/
 _DEFAULT_DOUBLE_CLICK_SECONDS = 0.4
 _THEME_POLL_SECONDS = 5.0
 _TEXT_FONT = '/System/Library/Fonts/Supplemental/Arial Bold.ttf'
-_SYMBOL_FONT = '/System/Library/Fonts/Apple Symbols.ttf'
+_SYMBOL_FONT = '/System/Library/Fonts/ZapfDingbats.ttf'
 
 # Title and message are passed as arguments, never pasted into the script text.
 _ALERT_SCRIPT = (

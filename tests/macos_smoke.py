@@ -28,6 +28,7 @@ import webview  # type: ignore[import-untyped]  # no type stubs available
 from usage_monitor_for_claude import app as app_module
 from usage_monitor_for_claude import cache as cache_module
 from usage_monitor_for_claude import popup as popup_module
+from usage_monitor_for_claude.platforms import load_font
 from usage_monitor_for_claude.platforms.tray import create_on_ui_thread
 
 failures: list[str] = []
@@ -111,6 +112,11 @@ def drive(screenshot: str) -> None:
         for window in list(webview.windows):
             window.destroy()
 
+
+# A font without the glyph draws the same box for it as for any unknown character.
+_symbols = load_font(36, symbol=True)
+if bytes(_symbols.getmask('\u2715')) == bytes(_symbols.getmask('\U0010fffd')):
+    failures.append('the symbol font cannot draw the blocked sign')
 
 threading.excepthook = lambda args: failures.append(f'{args.exc_type.__name__}: {args.exc_value}')
 webview.create_window('', html='', hidden=True)
