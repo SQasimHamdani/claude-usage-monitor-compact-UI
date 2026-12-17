@@ -49,12 +49,26 @@ def wait_for(condition, seconds: float = 30.0) -> None:
     deadline = time.time() + seconds
     while not condition():
         if time.time() > deadline:
+            dump_threads()
             raise TimeoutError('timed out')
         time.sleep(0.2)
 
 
+def dump_threads() -> None:
+    """Print what every thread is doing and how far the popup got."""
+    names = {thread.ident: thread.name for thread in threading.enumerate()}
+    for ident, frame in sys._current_frames().items():
+        print(f'--- {names.get(ident, ident)}', flush=True)
+        print(''.join(traceback.format_stack(frame)[-6:]), flush=True)
+    for popup in opened:
+        state = {name: getattr(popup, name, None) for name in ('_prepared', '_shown', '_running', '_loaded')}
+        print(f'popup: {state}', flush=True)
+
+
+opened: list = []
+
+
 def drive(screenshot: str) -> None:
-    opened: list = []
     original = popup_module.UsagePopup._initialise
 
     def initialise(popup) -> None:
