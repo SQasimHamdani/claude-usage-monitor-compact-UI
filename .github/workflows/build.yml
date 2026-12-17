@@ -34,8 +34,12 @@ jobs:
           path: app/dist/UsageMonitorForClaude.exe
 
   macos:
-    # Apple Silicon (arm64) runner: M1 and later.
-    runs-on: macos-26
+    # arm64 (M1 and later) is the released build. The Intel run only tests the macOS code.
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-26, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -58,10 +62,12 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: macos-smoke-screenshot
+          name: macos-smoke-screenshot-${{ matrix.runner }}
           path: smoke.png
       - run: python -m PyInstaller --noconfirm usage_monitor_for_claude_macos.spec
+        if: runner.arch == 'ARM64'
       - name: Start the built app
+        if: runner.arch == 'ARM64'
         run: |
           dist/UsageMonitorForClaude.app/Contents/MacOS/UsageMonitorForClaude --verbose > app.log 2>&1 &
           app_pid=$!
@@ -70,8 +76,10 @@ jobs:
           kill -0 $app_pid
           ! grep -E "CRASH|Traceback" app.log
           kill $app_pid
-      - run: ditto -c -k --keepParent dist/UsageMonitorForClaude.app UsageMonitorForClaude-macos-arm64.zip
+      - if: runner.arch == 'ARM64'
+        run: ditto -c -k --keepParent dist/UsageMonitorForClaude.app UsageMonitorForClaude-macos-arm64.zip
       - uses: actions/upload-artifact@v4
+        if: runner.arch == 'ARM64'
         with:
           name: macos
           path: UsageMonitorForClaude-macos-arm64.zip
