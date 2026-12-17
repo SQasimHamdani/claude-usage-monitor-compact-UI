@@ -163,12 +163,12 @@ class TestPipeAccess(unittest.TestCase):
         LocalChannelListener(name)
 
         sid = channel_win32._current_user_sid()
-            dacl = _pipe_dacl(name)
-            # Windows writes the built-in Administrator account (RID 500) as "LA".
-            if sid.endswith('-500'):
-                dacl = dacl.replace(';;;LA)', f';;;{sid})')
+        dacl = _pipe_dacl(name)
+        # Windows writes the built-in Administrator account (RID 500) as "LA".
+        if sid.endswith('-500'):
+            dacl = dacl.replace(';;;LA)', f';;;{sid})')
 
-            self.assertEqual(dacl, f'D:P(A;;FA;;;{sid})')
+        self.assertEqual(dacl, f'D:P(A;;FA;;;{sid})')
 
     def test_name_carries_the_user_sid(self):
         """Pipe names are machine-wide, so another user's instance must not collide with this one."""
