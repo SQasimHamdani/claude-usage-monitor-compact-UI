@@ -16,7 +16,7 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from usage_monitor_for_claude import api
-from usage_monitor_for_claude.platforms import keychain_macos, macos, tray_macos
+from usage_monitor_for_claude.platforms import keychain_macos, macos, popup_macos, tray_macos
 
 
 class TestKeychain(unittest.TestCase):
@@ -77,6 +77,11 @@ class TestLaunchAgent(unittest.TestCase):
                 self.assertIn('-m', entry['ProgramArguments'])
                 macos.set_autostart(False)
                 self.assertFalse(macos.is_autostart_enabled())
+
+
+class TestPopupUrl(unittest.TestCase):
+    def test_document_is_addressed_as_a_file_uri(self):
+        self.assertTrue(popup_macos.popup_url(Path(__file__).resolve()).startswith('file://'))
 
 
 class TestMenuBarAdapter(unittest.TestCase):

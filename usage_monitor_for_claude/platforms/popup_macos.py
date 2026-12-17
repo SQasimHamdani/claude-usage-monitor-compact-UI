@@ -31,8 +31,12 @@ _WATCH_INTERVAL = 0.2
 
 
 def popup_url(path: Path) -> str:
-    """Return the bundled popup path for pywebview's local server."""
-    return str(path)
+    """Return the popup document as a ``file://`` URI.
+
+    A window opened while the app runs gets a bare path handed to WKWebView
+    as it is, which loads nothing.
+    """
+    return path.as_uri()
 
 
 def reload_popup(window: Any, path: Path) -> None:
