@@ -30,6 +30,8 @@ git tag v2.2.0
 git push origin v2.2.0
 ```
 
+If the Apple Silicon job fails with "not acquired by Runner", open the run later and choose **Re-run failed jobs**. Its file is added to the same release.
+
 ## Keeping conflicts small
 
 macOS code lives in its own files (`platforms/*_macos.py`, `platforms/macos.py`, `requirements-macos.txt`, `usage_monitor_for_claude_macos.spec`). Upstream files only carry the few lines that select them.

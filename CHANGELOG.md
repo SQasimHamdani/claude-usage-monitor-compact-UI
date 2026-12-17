@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- macOS version for Apple Silicon Macs (beta): menu bar icon and popup, with the login read from the Keychain. Account switching is not available there
+- macOS version for Apple Silicon and Intel Macs (beta): menu bar icon and popup, with the login read from the Keychain. Account switching is not available there
 - Each bar in the popup shows your pace: a white tick marks where even usage would be by now, and faint segments show where your current pace ends up by the reset
 
 ### Changed

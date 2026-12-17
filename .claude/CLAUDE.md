@@ -4,7 +4,7 @@ Apply Python best practices and clean code principles. Only change code relevant
 Prioritize readability and auditability - users handle credentials and must be able to verify the code is safe at a glance.
 
 ## Platform
-- Windows and Linux are supported, and this fork adds macOS on Apple Silicon (beta, no account switching). macOS code lives in `platforms/*_macos.py` and `platforms/macos.py`; the Keychain is only ever read. See `docs/fork-maintenance.md`
+- Windows and Linux are supported, and this fork adds macOS (beta, no account switching). macOS code lives in `platforms/*_macos.py` and `platforms/macos.py`; the Keychain is only ever read. See `docs/fork-maintenance.md`
 - **No module outside `usage_monitor_for_claude/platforms/` may import `ctypes.windll`, `winreg`, `msvcrt`, `fcntl`, `gi`, or use `subprocess.CREATE_NO_WINDOW`.** Everything OS-specific lives behind the platform layer; the rest of the package must import cleanly on both systems
 - `platforms/__init__.py` dispatches on `sys.platform` and re-exports one API from `win32.py` or `linux.py`. That dispatch is the *only* place a platform check belongs
 - Three concerns are big enough to get their own file pair plus a dispatch module, because they pull in dependencies the platform package must stay free of (`pystray`, `pywebview`) or would close an import cycle: `instance.py` (`instance_win32.py`/`instance_linux.py`) and `popup.py` (`popup_win32.py`/`popup_linux.py`)
