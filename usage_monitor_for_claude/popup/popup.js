@@ -656,32 +656,74 @@ function barLayout(dpr) {
     };
 }
 
+// How far the pace tick reaches above and below the bar, in CSS px.
+const TICK_OVERHANG = 2;
+// Below this share of elapsed time the pace is too noisy to project.
+const MIN_PROJECTED_ELAPSED = 0.02;
+
+/**
+ * Segment counts that describe a bar's usage and where it is heading.
+ *
+ * The projection extends the average pace so far to the end of the window.
+ *
+ * @param {number} fillPct - Usage from 0 to 1.
+ * @param {number|null} elapsed - Share of the window that has passed, or null if unknown.
+ * @param {number} count - Segments in the bar.
+ * @returns {{lit: number, ghost: number, projected: number}} `ghost` is the segment count reached at the reset.
+ */
+function paceSegments(fillPct, elapsed, count) {
+    const lit = filledSegmentCount(fillPct, count);
+    if (elapsed == null || elapsed < MIN_PROJECTED_ELAPSED) {
+        return { lit, ghost: lit, projected: fillPct };
+    }
+    const projected = fillPct / elapsed;
+
+    return { lit, ghost: Math.max(lit, filledSegmentCount(Math.min(1, projected), count)), projected };
+}
+
 /**
  * Draw a segmented usage bar onto a canvas, one device pixel per bitmap pixel.
  *
- * The fill level is remembered on the element so the bar can be redrawn when
- * the display scale changes (see redrawAllBars).
+ * With a known elapsed share the bar also gets a tick where even usage would
+ * be now, and faint segments up to where the current pace ends at the reset.
+ * The inputs are remembered on the element so the bar can be redrawn when the
+ * display scale changes (see redrawAllBars).
  *
  * @param {HTMLCanvasElement} canvas - Target canvas.
  * @param {number} fillPct - Usage from 0 to 1.
+ * @param {number|null} [elapsed] - Share of the window that has passed.
  */
-function drawBar(canvas, fillPct) {
+function drawBar(canvas, fillPct, elapsed = null) {
     canvas.dataset.fill = String(fillPct);
+    canvas.dataset.elapsed = elapsed == null ? '' : String(elapsed);
     if (!canvas.getContext) return;
 
     const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
     const layout = barLayout(dpr);
+    const overhang = elapsed == null ? 0 : Math.round(TICK_OVERHANG * dpr);
     canvas.width = layout.width;
-    canvas.height = layout.height;
+    canvas.height = layout.height + overhang * 2;
     canvas.style.width = `${layout.width / dpr}px`;
-    canvas.style.height = `${layout.height / dpr}px`;
+    canvas.style.height = `${canvas.height / dpr}px`;
+    // Pull the canvas up so the bar stays put and only the tick sticks out.
+    canvas.style.marginTop = `${-overhang / dpr}px`;
 
     const ctx = canvas.getContext('2d');
-    const lit = filledSegmentCount(fillPct, layout.count);
+    const { lit, ghost, projected } = paceSegments(fillPct, elapsed, layout.count);
     const litColor = usageColor(fillPct);
+    const ghostColor = usageColor(projected);
     for (let i = 0; i < layout.count; i++) {
-        ctx.fillStyle = i < lit ? litColor : 'rgba(255, 255, 255, 0.1)';
-        ctx.fillRect(i * (layout.segmentWidth + layout.gap), 0, layout.segmentWidth, layout.height);
+        const isGhost = i >= lit && i < ghost;
+        ctx.globalAlpha = isGhost ? 0.38 : 1;
+        ctx.fillStyle = i < lit ? litColor : (isGhost ? ghostColor : 'rgba(255, 255, 255, 0.1)');
+        ctx.fillRect(i * (layout.segmentWidth + layout.gap), overhang, layout.segmentWidth, layout.height);
+    }
+
+    if (elapsed != null) {
+        const tickWidth = Math.max(1, Math.round(1.5 * dpr));
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(Math.min(layout.width - tickWidth, Math.round(elapsed * layout.width)), 0, tickWidth, canvas.height);
     }
 }
 
@@ -689,7 +731,8 @@ function drawBar(canvas, fillPct) {
 function redrawAllBars() {
     if (typeof document === 'undefined' || !document.querySelectorAll) return;
     for (const canvas of document.querySelectorAll('.compact-bar-canvas')) {
-        drawBar(canvas, Number(canvas.dataset.fill) || 0);
+        const elapsed = canvas.dataset.elapsed ? Number(canvas.dataset.elapsed) : null;
+        drawBar(canvas, Number(canvas.dataset.fill) || 0, elapsed);
     }
 }
 
@@ -747,7 +790,7 @@ function createBarElement(entry) {
 
     const canvas = document.createElement('canvas');
     canvas.className = 'compact-bar-canvas';
-    drawBar(canvas, entry.fill_pct);
+    drawBar(canvas, entry.fill_pct, entry.marker_rel);
     container.appendChild(canvas);
 
     const reset = document.createElement('div');
@@ -781,7 +824,7 @@ function updateBarElement(div, entry) {
     const container = div.querySelector('.compact-bar-container');
     if (container) {
         const canvas = container.querySelector('.compact-bar-canvas');
-        if (canvas) drawBar(canvas, entry.fill_pct);
+        if (canvas) drawBar(canvas, entry.fill_pct, entry.marker_rel);
 
         const marker = container.querySelector('.bar-marker');
         if (marker && entry.marker_rel != null) {

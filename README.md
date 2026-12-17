@@ -39,7 +39,7 @@ A **Pro** badge sits next to the status text. On a **Max** account the popup als
 - **Compact, pinnable popup** - left-click the tray icon for the details: usage bars, reset countdowns, and extra-usage spending if that applies to your plan. Pin it and drag it wherever you like.
 - **Multi-account switching** - save several Claude logins and switch between them from the tray menu, with each one's usage shown right there. (Windows only, see [below](#switching-between-claude-accounts).)
 - **Smart alerts** - get a desktop notification when a quota is about to run out, or when it resets after being nearly empty.
-- **Time marker** on every bar showing how far into the current period you are, so you can tell at a glance if you're using Claude faster than the clock is resetting. With your [working hours](docs/configuration.md#work-hour-pacing) set, weekly bars count only those.
+- **Time marker** on every bar showing how far into the current period you are, so you can tell at a glance if you're using Claude faster than the clock is resetting. Faint segments show where your current pace ends up by the reset. With your [working hours](docs/configuration.md#work-hour-pacing) set, weekly bars count only those.
 - **Refresh on demand** - a button in the popup and a tray menu entry fetch new numbers right away.
 - **Forecast chart** - an [optional](docs/configuration.md#forecast-chart) chart showing where your current pace leads by the reset.
 - **[MCP server](docs/mcp-server.md)** - lets Claude check your remaining quota itself. Off until you turn it on.

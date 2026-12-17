@@ -7,8 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Each bar in the popup shows your pace: a white tick marks where even usage would be by now, and faint segments show where your current pace ends up by the reset
+
 ### Changed
 
+- The glowing outline on Max accounts is brighter and easier to see
 - During a rate limit (HTTP 429) the tray icon keeps showing your last numbers instead of "!", and its tooltip says what time they are from ([#125](https://github.com/jens-duttke/usage-monitor-for-claude/issues/125))
 
 ### Fixed

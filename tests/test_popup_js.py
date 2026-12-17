@@ -252,6 +252,60 @@ console.log(JSON.stringify({ text: els.extraBalance.textContent, display: els.ex
         self.assertEqual(result, {'text': '', 'display': 'none'})
 
 
+_FAKE_CANVAS = r'''
+const rects = [];
+const ctx = { fillRect: (x, y, w, h) => rects.push({ x, y, w, h, color: ctx.fillStyle, alpha: ctx.globalAlpha }) };
+const canvas = { dataset: {}, style: {}, getContext: () => ctx };
+'''
+
+
+@unittest.skipUnless(_NODE, 'Node.js not available')
+class TestPaceMarks(unittest.TestCase):
+    """Tests for the pace tick and the projected segments on a compact bar."""
+
+    def test_projection_extends_current_pace(self):
+        result = _run_scenario('''
+console.log(JSON.stringify([
+    paceSegments(0.3, 0.6, 40),
+    paceSegments(0.6, 0.3, 40),
+    paceSegments(0.3, 0.01, 40),
+    paceSegments(0.3, null, 40),
+    paceSegments(0, 0.5, 40),
+].map((s) => [s.lit, s.ghost])));
+''')
+        self.assertEqual(result, [[12, 20], [24, 40], [12, 12], [12, 12], [0, 0]])
+
+    def test_tick_and_faint_segments_are_drawn(self):
+        result = _run_scenario(_FAKE_CANVAS + '''
+drawBar(canvas, 0.3, 0.6);
+const tick = rects[rects.length - 1];
+console.log(JSON.stringify({
+    faint: rects.filter((r) => r.alpha < 1).length > 0,
+    tickColor: tick.color, tickFullHeight: tick.h === canvas.height, tickAt: Math.round(tick.x / canvas.width * 10),
+    pulledUp: canvas.style.marginTop,
+}));
+''')
+        self.assertEqual(result, {'faint': True, 'tickColor': '#fff', 'tickFullHeight': True, 'tickAt': 6, 'pulledUp': '-2px'})
+
+    def test_unknown_elapsed_draws_plain_bar(self):
+        result = _run_scenario(_FAKE_CANVAS + '''
+drawBar(canvas, 0.3, null);
+console.log(JSON.stringify({ faint: rects.some((r) => r.alpha < 1), tick: rects.some((r) => r.color === '#fff'), height: canvas.height }));
+''')
+        self.assertEqual(result, {'faint': False, 'tick': False, 'height': 9})
+
+    def test_redraw_keeps_the_marks(self):
+        """A display scale change redraws from what the canvas remembers."""
+        result = _run_scenario(_FAKE_CANVAS + '''
+drawBar(canvas, 0.3, 0.6);
+document.querySelectorAll = () => [canvas];
+rects.length = 0;
+redrawAllBars();
+console.log(JSON.stringify({ tick: rects.some((r) => r.color === '#fff') }));
+''')
+        self.assertEqual(result, {'tick': True})
+
+
 class TestPopupStylesheet(unittest.TestCase):
     """Tests for popup.css - a broken rule is silent in the browser."""
 
