@@ -39,11 +39,12 @@ def in_hours(hours: float) -> str:
 
 cache_module.fetch_usage = lambda: {
     'five_hour': {'utilization': 36.0, 'resets_at': in_hours(2)},
-    'seven_day': {'utilization': 71.0, 'resets_at': in_hours(72)},
+    'seven_day': {'utilization': 100.0, 'resets_at': in_hours(72)},
 }
 cache_module.fetch_profile = lambda: {'account': {'uuid': 'smoke'}, 'organization': {'organization_type': 'claude_max'}}
 cache_module.read_access_token = lambda: 'smoke-test-placeholder'
 cache_module.fetch_prepaid_credits = lambda *_args: None
+popup_module.read_subscription_type = lambda: 'max'
 
 
 def wait_for(condition, seconds: float = 30.0) -> None:
@@ -94,6 +95,9 @@ def drive(screenshot: str) -> None:
             frame = window.native.frame()
             print(f'opening {attempt}: size {frame.size.width}x{frame.size.height} at {frame.origin.x},{frame.origin.y}', flush=True)
             print('text:', window.evaluate_js('document.body.innerText.replace(/\\s+/g, " ")'), flush=True)
+            clipped = window.evaluate_js("[...document.querySelectorAll('.compact-label')].filter(e => e.scrollWidth > e.clientWidth).length")
+            if clipped:
+                failures.append(f'{clipped} bar label(s) are cut off')
             subprocess.run(['screencapture', '-x', screenshot], check=False)
             opened[-1]._close()
             time.sleep(1)

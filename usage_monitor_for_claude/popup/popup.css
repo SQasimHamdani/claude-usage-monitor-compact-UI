@@ -100,6 +100,16 @@ body.pinned .app-container:active {
     text-overflow: ellipsis;
 }
 
+/* Apple's system font is wider than Segoe UI; only WebKit on Apple systems matches this. */
+@supports (font: -apple-system-body) {
+    .compact-label.compact-label {
+        font-size: 9.5px;
+        letter-spacing: -0.2px;
+        max-width: none;
+    }
+    .compact-pct.compact-pct { font-size: 15px; }
+}
+
 .compact-pct {
     font-size: 17px;
     font-weight: 700;
