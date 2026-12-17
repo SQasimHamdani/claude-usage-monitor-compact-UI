@@ -1,6 +1,6 @@
 # -*- mode: python ; coding: utf-8 -*-
 """
-PyInstaller spec file for Usage Monitor for Claude on macOS (Apple Silicon).
+PyInstaller spec file for Usage Monitor for Claude on macOS.
 
 Build (on a Mac):
   pyinstaller usage_monitor_for_claude_macos.spec
@@ -55,7 +55,7 @@ exe = EXE(
     name='UsageMonitorForClaude',
     console=False,
     upx=False,
-    target_arch='arm64',
+    target_arch=None,  # the architecture of the building Mac
 )
 
 collected = COLLECT(exe, a.binaries, a.datas, name='UsageMonitorForClaude', upx=False)

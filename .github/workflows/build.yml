@@ -34,7 +34,7 @@ jobs:
           path: app/dist/UsageMonitorForClaude.exe
 
   macos:
-    # arm64 (M1 and later) is the released build. The Intel run only tests the macOS code.
+    # arm64 is native on M1 and later; x86_64 runs on Intel Macs and, through Rosetta, on Apple Silicon.
     strategy:
       fail-fast: false
       matrix:
@@ -65,9 +65,7 @@ jobs:
           name: macos-smoke-screenshot-${{ matrix.runner }}
           path: smoke.png
       - run: python -m PyInstaller --noconfirm usage_monitor_for_claude_macos.spec
-        if: runner.arch == 'ARM64'
       - name: Start the built app
-        if: runner.arch == 'ARM64'
         run: |
           dist/UsageMonitorForClaude.app/Contents/MacOS/UsageMonitorForClaude --verbose > app.log 2>&1 &
           app_pid=$!
@@ -76,13 +74,11 @@ jobs:
           kill -0 $app_pid
           ! grep -E "CRASH|Traceback" app.log
           kill $app_pid
-      - if: runner.arch == 'ARM64'
-        run: ditto -c -k --keepParent dist/UsageMonitorForClaude.app UsageMonitorForClaude-macos-arm64.zip
+      - run: ditto -c -k --keepParent dist/UsageMonitorForClaude.app "UsageMonitorForClaude-macos-$(uname -m).zip"
       - uses: actions/upload-artifact@v4
-        if: runner.arch == 'ARM64'
         with:
-          name: macos
-          path: UsageMonitorForClaude-macos-arm64.zip
+          name: macos-${{ matrix.runner }}
+          path: UsageMonitorForClaude-macos-*.zip
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -97,7 +93,8 @@ jobs:
           path: assets
       - uses: actions/download-artifact@v4
         with:
-          name: macos
+          pattern: macos-{macos-26,macos-15-intel}
+          merge-multiple: true
           path: assets
       - name: Create the release with checksums
         env:
@@ -108,7 +105,7 @@ jobs:
           {
             echo 'Windows: download `UsageMonitorForClaude.exe`.'
             echo
-            echo 'macOS (Apple Silicon, **beta**): unzip `UsageMonitorForClaude-macos-arm64.zip` and move the app to Applications.'
+            echo 'macOS (**beta**): unzip `UsageMonitorForClaude-macos-arm64.zip` (Apple Silicon) or `...-x86_64.zip` (Intel) and move the app to Applications.'
             echo 'The app is not signed by Apple. On first start, open System Settings > Privacy & Security and choose "Open Anyway".'
             echo 'Account switching is available on Windows only.'
             echo

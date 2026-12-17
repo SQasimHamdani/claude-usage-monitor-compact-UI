@@ -21,7 +21,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 os.environ['CLAUDE_CONFIG_DIR'] = tempfile.mkdtemp()
-os.environ['PYWEBVIEW_LOG'] = 'debug'
 
 import webview  # type: ignore[import-untyped]  # no type stubs available
 
