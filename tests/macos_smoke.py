@@ -1,0 +1,99 @@
+"""
+macOS Smoke Test
+=================
+
+Runs the real app on a Mac with made-up usage data: menu bar icon, popup,
+screenshot, quit.  Not part of the unit tests; no request leaves the machine.
+
+Run:  python tests/macos_smoke.py screenshot.png
+"""
+from __future__ import annotations
+
+import datetime
+import os
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import traceback
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+os.environ['CLAUDE_CONFIG_DIR'] = tempfile.mkdtemp()
+
+import webview  # type: ignore[import-untyped]  # no type stubs available
+
+from usage_monitor_for_claude import app as app_module
+from usage_monitor_for_claude import cache as cache_module
+from usage_monitor_for_claude import popup as popup_module
+from usage_monitor_for_claude.platforms.tray import create_on_ui_thread
+
+failures: list[str] = []
+
+
+def in_hours(hours: float) -> str:
+    return (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=hours)).isoformat()
+
+
+cache_module.fetch_usage = lambda: {
+    'five_hour': {'utilization': 36.0, 'resets_at': in_hours(2)},
+    'seven_day': {'utilization': 71.0, 'resets_at': in_hours(72)},
+}
+cache_module.fetch_profile = lambda: {'account': {'uuid': 'smoke'}, 'organization': {'organization_type': 'claude_max'}}
+cache_module.read_access_token = lambda: 'smoke-test-placeholder'
+cache_module.fetch_prepaid_credits = lambda *_args: None
+
+
+def wait_for(condition, seconds: float = 30.0) -> None:
+    deadline = time.time() + seconds
+    while not condition():
+        if time.time() > deadline:
+            raise TimeoutError('timed out')
+        time.sleep(0.2)
+
+
+def drive(screenshot: str) -> None:
+    opened: list = []
+    original = popup_module.UsagePopup._initialise
+
+    def initialise(popup) -> None:
+        opened.append(popup)
+        original(popup)
+
+    popup_module.UsagePopup._initialise = initialise
+    try:
+        app = create_on_ui_thread(app_module.UsageMonitorForClaude)
+        runner = threading.Thread(target=app.run, daemon=True)
+        runner.start()
+        wait_for(lambda: app.cache.usage)
+        for attempt in (1, 2):
+            app._popup_closed_at = 0.0
+            app.on_show_popup()
+            wait_for(lambda: len(opened) == attempt and opened[-1]._shown)
+            time.sleep(2)
+            window = opened[-1]._window
+            frame = window.native.frame()
+            print(f'opening {attempt}: size {frame.size.width}x{frame.size.height} at {frame.origin.x},{frame.origin.y}', flush=True)
+            print('text:', window.evaluate_js('document.body.innerText.replace(/\\s+/g, " ")'), flush=True)
+            subprocess.run(['screencapture', '-x', screenshot], check=False)
+            opened[-1]._close()
+            time.sleep(1)
+        app.on_quit()
+        runner.join(10)
+        if runner.is_alive():
+            failures.append('the app did not stop on quit')
+    except Exception:
+        failures.append(traceback.format_exc())
+    finally:
+        for window in list(webview.windows):
+            window.destroy()
+
+
+threading.excepthook = lambda args: failures.append(f'{args.exc_type.__name__}: {args.exc_value}')
+webview.create_window('', html='', hidden=True)
+webview.start(func=drive, args=(sys.argv[1] if len(sys.argv) > 1 else 'smoke.png',))
+if failures:
+    print('\n'.join(failures), flush=True)
+    sys.exit(1)
+print('smoke test passed', flush=True)

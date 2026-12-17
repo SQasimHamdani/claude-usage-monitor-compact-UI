@@ -1,0 +1,64 @@
+name: Sync with upstream
+# Weekly: merge the original author's new commits into a branch and test them.
+# Nothing is ever merged into main automatically.
+on:
+  schedule:
+    - cron: '0 5 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: write
+  pull-requests: write
+jobs:
+  sync:
+    if: github.repository != 'jens-duttke/usage-monitor-for-claude'
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: app
+          fetch-depth: 0
+      - uses: actions/checkout@v4
+        with:
+          repository: SQasimHamdani/ClaudeSwitch
+          path: ClaudeSwitch
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Merge upstream
+        id: merge
+        working-directory: app
+        run: |
+          git remote add upstream https://github.com/jens-duttke/usage-monitor-for-claude.git
+          git fetch upstream main
+          count=$(git rev-list --count HEAD..upstream/main)
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+          if [ "$count" = "0" ]; then echo "Already up to date."; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c sync/upstream
+          if ! git merge --no-edit upstream/main; then
+            echo "::error::$count new upstream commits conflict with this fork. Merge them locally, see docs/fork-maintenance.md."
+            git diff --name-only --diff-filter=U
+            exit 1
+          fi
+      - name: Test the merged result
+        if: steps.merge.outputs.count != '0'
+        working-directory: app
+        run: |
+          pip install -r requirements.txt
+          python -m unittest discover -s tests
+      - name: Offer it for review
+        if: steps.merge.outputs.count != '0'
+        working-directory: app
+        run: |
+          if ! git push --force origin sync/upstream; then
+            echo "::error::GitHub refused the push (usual cause: upstream changed a workflow file). Merge locally, see docs/fork-maintenance.md."
+            exit 1
+          fi
+          gh pr create --base main --head sync/upstream --title "merge: upstream changes" --body "New commits from the original project. The tests passed on Windows." \
+            || echo "::warning::No pull request opened. Compare: https://github.com/$GITHUB_REPOSITORY/compare/main...sync/upstream"

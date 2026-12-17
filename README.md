@@ -121,6 +121,14 @@ Prefer to run it from source, or want to try the Linux build? See [Building from
 
 ---
 
+## macOS (Apple Silicon, beta)
+
+Download `UsageMonitorForClaude-macos-arm64.zip` from the [latest release](https://github.com/SQasimHamdani/claude-usage-monitor-compact-UI/releases/latest), unzip it and move the app to Applications. The app is not signed by Apple: after the first start attempt, open System Settings > Privacy & Security and choose **Open Anyway**.
+
+- Click the menu bar icon for the popup, right-click it for the menu
+- The app reads the Claude Code login from your Keychain and never changes it. If macOS asks for access, choose **Always Allow**
+- Account switching is not available on macOS
+
 ## How to use it
 
 | Action | What happens |

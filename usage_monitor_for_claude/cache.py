@@ -19,6 +19,7 @@ from typing import Any
 from .api import PrepaidCreditsUnavailable, fetch_prepaid_credits, fetch_profile, fetch_usage, read_access_token
 from .claude_cli import RefreshResult, refresh_token
 from .forecast import record_samples
+from .platforms.credential_store import forget_stored_credentials
 from .settings import FORECAST_CHART, MAX_BACKOFF, POLL_FAST, POLL_INTERVAL
 
 __all__ = ['CacheSnapshot', 'MANUAL_REFRESH_INTERVAL', 'MAX_RETRY_AFTER', 'PREPAID_INTERVAL', 'RESET_BUFFER', 'UpdateResult', 'UsageCache', 'reset_offsets']
@@ -574,6 +575,7 @@ class UsageCache:
         """
         result = RefreshResult(success=True, updated=False, old_version='', new_version='', error='')
 
+        forget_stored_credentials()
         current_token = read_access_token()
         if current_token in (token_before, None):
             # Token unchanged - refresh it via the CLI (claude update).
@@ -582,6 +584,7 @@ class UsageCache:
                 log.info('token refresh failed: %s', result.error)
                 return None, None
 
+            forget_stored_credentials()
             current_token = read_access_token()
             if current_token == token_before:
                 log.info('token refresh succeeded but token unchanged')

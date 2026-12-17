@@ -7,6 +7,7 @@ permissions:
   issues: write
 jobs:
   watch:
+    if: github.repository == 'jens-duttke/usage-monitor-for-claude'
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

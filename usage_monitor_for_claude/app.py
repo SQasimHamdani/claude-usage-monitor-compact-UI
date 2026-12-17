@@ -27,6 +27,7 @@ from .platforms import (
     show_notification, sync_autostart_path, taskbar_uses_light_theme, watch_theme_change,
 )
 from .platforms.accounts import SwitcherService, accounts_supported, build_accounts_menu, start_usage_cache_refresh
+from .platforms.tray import run_tray_icon
 from .settings import (
     ALERT_EXTRA_USAGE_SPENT, ALERT_TIME_AWARE, ALERT_TIME_AWARE_BELOW, ICON_FIELDS, IDLE_INTERVAL, IDLE_PAUSE, MCP_SERVER,
     NOTIFY_CLAUDE_UPDATE, ON_RESET_COMMAND, ON_STARTUP_COMMAND, ON_THRESHOLD_COMMAND, POLL_ERROR, POLL_FAST,
@@ -1124,7 +1125,7 @@ class UsageMonitorForClaude:
             crash_log(traceback.format_exc())
 
     def run(self) -> None:
-        self.icon.run(setup=self._on_icon_ready)
+        run_tray_icon(self.icon, self._on_icon_ready)
 
 
 def crash_log(msg: str) -> None:

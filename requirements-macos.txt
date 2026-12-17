@@ -1,0 +1,11 @@
+# macOS dependencies.  Account switching is Windows only, so claudeswitch is absent.
+# pystray is pinned: platforms/tray_macos.py relies on its private methods.
+pystray==0.19.5
+Pillow
+requests
+truststore
+pywebview==6.2.1
+pyobjc-framework-Cocoa
+pyobjc-framework-Quartz
+pyobjc-framework-WebKit
+pyinstaller

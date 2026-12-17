@@ -44,6 +44,11 @@ def _discover_cli_path() -> Path:
                     return alt
         return path
 
+    # A macOS app started from Finder has a PATH without these.
+    for candidate in (Path.home() / '.local' / 'bin' / 'claude', Path('/opt/homebrew/bin/claude'), Path('/usr/local/bin/claude')):
+        if candidate.is_file():
+            return candidate
+
     appdata = os.environ.get('APPDATA')
     if appdata:
         for name in ('claude.cmd', 'claude.exe'):

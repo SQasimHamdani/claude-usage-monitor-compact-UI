@@ -9,6 +9,8 @@ on:
         required: true
 jobs:
   publish:
+    # A fork must never submit under the original author's package id.
+    if: github.repository == 'jens-duttke/usage-monitor-for-claude'
     runs-on: ubuntu-latest
     steps:
       - uses: vedantmgoyal9/winget-releaser@v2

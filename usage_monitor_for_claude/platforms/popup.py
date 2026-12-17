@@ -14,6 +14,8 @@ import sys
 
 if sys.platform == 'win32':
     from .popup_win32 import FRESH_HOST_ON_OPEN, OPEN_TIMEOUT, PREWARM_WINDOW, REUSE_WINDOW, WINDOW_KWARGS, PopupHost, popup_url, reload_popup
+elif sys.platform == 'darwin':
+    from .popup_macos import FRESH_HOST_ON_OPEN, OPEN_TIMEOUT, PREWARM_WINDOW, REUSE_WINDOW, WINDOW_KWARGS, PopupHost, popup_url, reload_popup
 else:
     from .popup_linux import FRESH_HOST_ON_OPEN, OPEN_TIMEOUT, PREWARM_WINDOW, REUSE_WINDOW, WINDOW_KWARGS, PopupHost, popup_url, reload_popup
 

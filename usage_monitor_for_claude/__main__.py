@@ -68,6 +68,7 @@ from usage_monitor_for_claude.app import UsageMonitorForClaude, crash_log
 from usage_monitor_for_claude.platforms import register_notification_identity
 from usage_monitor_for_claude.platforms.instance import ensure_single_instance, release_instance_lock
 from usage_monitor_for_claude.platforms.popup import PREWARM_WINDOW
+from usage_monitor_for_claude.platforms.tray import create_on_ui_thread
 from usage_monitor_for_claude.popup import PopupWindowCache
 
 if _verbose:
@@ -95,7 +96,9 @@ def _run_app(popup_windows: PopupWindowCache | None) -> None:
             print_runtime_diagnostics()
 
         _verbose_step('UsageMonitorForClaude()...')
-        app = UsageMonitorForClaude(notification_identity_registered=_notification_identity_registered, popup_windows=popup_windows)
+        app = create_on_ui_thread(
+            lambda: UsageMonitorForClaude(notification_identity_registered=_notification_identity_registered, popup_windows=popup_windows),
+        )
         _verbose_step('UsageMonitorForClaude()... OK')
 
         _verbose_step('app.run...')

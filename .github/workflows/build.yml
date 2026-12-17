@@ -1,0 +1,112 @@
+name: Build
+on:
+  push:
+    branches: [main, macos-port]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: app
+      # requirements.txt installs the account switching backend from a sibling folder.
+      - uses: actions/checkout@v4
+        with:
+          repository: SQasimHamdani/ClaudeSwitch
+          path: ClaudeSwitch
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt
+        working-directory: app
+      - run: python -m unittest discover -s tests
+        working-directory: app
+      - run: python -m PyInstaller --noconfirm usage_monitor_for_claude.spec
+        working-directory: app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: app/dist/UsageMonitorForClaude.exe
+
+  macos:
+    # Apple Silicon (arm64) runner: M1 and later.
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements-macos.txt
+      - name: Unit tests of the macOS parts
+        run: python -m unittest tests.test_macos
+      - name: Full test suite (informational, parts of it assume Windows or Linux)
+        continue-on-error: true
+        run: python -m unittest discover -s tests
+      - name: Read a placeholder login from a throwaway Keychain item
+        run: |
+          security add-generic-password -s 'Claude Code-credentials' -a smoke -w '{"claudeAiOauth":{"accessToken":"smoke-test-placeholder"}}'
+          env -u CLAUDE_CONFIG_DIR python -c "from usage_monitor_for_claude.api import read_access_token as read; assert read() == 'smoke-test-placeholder'; print('Keychain read OK')"
+          security delete-generic-password -s 'Claude Code-credentials'
+      - name: Run the app with made-up data
+        timeout-minutes: 5
+        run: python tests/macos_smoke.py smoke.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macos-smoke-screenshot
+          path: smoke.png
+      - run: python -m PyInstaller --noconfirm usage_monitor_for_claude_macos.spec
+      - name: Start the built app
+        run: |
+          dist/UsageMonitorForClaude.app/Contents/MacOS/UsageMonitorForClaude --verbose > app.log 2>&1 &
+          app_pid=$!
+          sleep 20
+          cat app.log
+          kill -0 $app_pid
+          ! grep -E "CRASH|Traceback" app.log
+          kill $app_pid
+      - run: ditto -c -k --keepParent dist/UsageMonitorForClaude.app UsageMonitorForClaude-macos-arm64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: UsageMonitorForClaude-macos-arm64.zip
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows
+          path: assets
+      - uses: actions/download-artifact@v4
+        with:
+          name: macos
+          path: assets
+      - name: Create the release with checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cd assets
+          {
+            echo 'Windows: download `UsageMonitorForClaude.exe`.'
+            echo
+            echo 'macOS (Apple Silicon, **beta**): unzip `UsageMonitorForClaude-macos-arm64.zip` and move the app to Applications.'
+            echo 'The app is not signed by Apple. On first start, open System Settings > Privacy & Security and choose "Open Anyway".'
+            echo 'Account switching is available on Windows only.'
+            echo
+            echo 'SHA256:'
+            echo '```'
+            sha256sum *
+            echo '```'
+          } > ../notes.md
+          gh release create "$GITHUB_REF_NAME" * --title "$GITHUB_REF_NAME" --notes-file ../notes.md --generate-notes

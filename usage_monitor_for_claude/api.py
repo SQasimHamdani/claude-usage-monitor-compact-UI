@@ -19,7 +19,8 @@ import requests
 import truststore
 
 from .i18n import T
-from .instance_id import effective_config_dir
+from .instance_id import effective_config_dir, is_default_config_dir
+from .platforms.credential_store import read_stored_credentials
 
 __all__ = [
     'API_URL_USAGE', 'API_URL_PROFILE', 'API_URL_PREPAID_CREDITS', 'CLAUDE_CONFIG_DIR', 'CLAUDE_CREDENTIALS',
@@ -55,11 +56,13 @@ def read_subscription_type() -> str | None:
 
 def _read_oauth_field(field: str) -> str | None:
     """Read a single field from the ``claudeAiOauth`` block of the credentials file."""
-    if not CLAUDE_CREDENTIALS.exists():
+    # macOS keeps the login in the Keychain; elsewhere this is None and the file is read.
+    stored = read_stored_credentials(CLAUDE_CONFIG_DIR, is_default_config_dir())
+    if stored is None and not CLAUDE_CREDENTIALS.exists():
         return None
 
     try:
-        creds = json.loads(CLAUDE_CREDENTIALS.read_text())
+        creds = json.loads(CLAUDE_CREDENTIALS.read_text() if stored is None else stored)
         oauth = creds.get('claudeAiOauth') if isinstance(creds, dict) else None
         return oauth.get(field) or None if isinstance(oauth, dict) else None
     except (OSError, ValueError):

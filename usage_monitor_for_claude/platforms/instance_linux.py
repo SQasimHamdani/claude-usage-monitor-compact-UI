@@ -23,7 +23,8 @@ from pathlib import Path
 from .. import __version__
 from ..i18n import T
 from ..instance_id import config_dir_suffix
-from .linux import ask_yes_no, runtime_directory, show_topmost_error
+from . import ask_yes_no, show_topmost_error
+from .linux import runtime_directory
 
 __all__ = ['ensure_single_instance', 'release_instance_lock']
 
