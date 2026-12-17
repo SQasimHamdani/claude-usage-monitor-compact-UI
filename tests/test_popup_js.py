@@ -10,6 +10,7 @@ for the popup's JavaScript.
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 import unittest
@@ -249,6 +250,27 @@ updateData({ profile: null, usage: [], extra: makeExtra(), installations: [], st
 console.log(JSON.stringify({ text: els.extraBalance.textContent, display: els.extraBalance.style.display }));
 ''')
         self.assertEqual(result, {'text': '', 'display': 'none'})
+
+
+class TestPopupStylesheet(unittest.TestCase):
+    """Tests for popup.css - a broken rule is silent in the browser."""
+
+    def setUp(self):
+        path = Path(__file__).resolve().parent.parent / 'usage_monitor_for_claude' / 'popup' / 'popup.css'
+        self.css = re.sub(r'/\*.*?\*/', '', path.read_text(encoding='utf-8'), flags=re.S)
+
+    def test_braces_are_balanced(self):
+        """An unclosed block swallows every rule after it."""
+        depth = 0
+        for character in self.css:
+            depth += {'{': 1, '}': -1}.get(character, 0)
+            self.assertGreaterEqual(depth, 0)
+        self.assertEqual(depth, 0)
+
+    def test_chart_classes_are_styled(self):
+        for name in ('chart-entry', 'forecast-chart', 'chart-footer', 'forecast-summary', 'reset-text'):
+            with self.subTest(name=name):
+                self.assertRegex(self.css, rf'\.{name}\b[^{{}};]*\{{')
 
 
 @unittest.skipUnless(_NODE, 'Node.js not available')

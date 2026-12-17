@@ -307,10 +307,21 @@ section.stale { opacity: 0.5; }
 
 /* Reset time and forecast summary share one row; a summary too long for it
    wraps onto a second, right-aligned line. */
+
+/* Reset time and forecast summary share one row; a summary too long for it
+   wraps onto a second, right-aligned line. */
 .chart-footer {
     display: flex;
     justify-content: space-between;
     align-items: baseline;
     gap: 12px;
 
-    & > 
+    & > .reset-text { flex-shrink: 0; }
+}
+
+.forecast-summary {
+    margin-left: auto;
+    font-size: 9.5px;
+    color: var(--fg-dim);
+    text-align: right;
+}
